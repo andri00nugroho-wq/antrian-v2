@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Nunito Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-ink: #0f052c;
+  --color-muted: #525252;
+  --color-line: #e5e5e5;
+  --color-brand: #371f76;
+  --color-brand-dark: #271358;
+  --color-brand-soft: #f6f6ff;
+  --color-gold: #d4af37;
+  --color-gold-dark: #966e0e;
+  --color-gold-soft: #fbf7ec;
+  --color-navy: #0f052c;
+  --color-navy-soft: #271376;
+}
+
+:root {
+  font-family: "Nunito Variable", ui-sans-serif, system-ui, sans-serif;
+  color: #0f052c;
+  background: #fafafa;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+button {
+  font: inherit;
+}
+
+::selection {
+  background: #d4af37;
+  color: #0f052c;
+}
+
+:focus-visible {
+  outline: 3px solid rgba(55, 31, 118, 0.35);
+  outline-offset: 3px;
+}
+
+.public-pattern {
+  position: relative;
+  isolation: isolate;
+  background-color: #fafafa;
+  background-image:
+    radial-gradient(circle at 8% 12%, rgba(212, 175, 55, 0.12), transparent 28rem),
+    radial-gradient(circle at 92% 25%, rgba(55, 31, 118, 0.1), transparent 32rem);
+}
+
+.public-pattern::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url("/logo-rei-2.png") center / clamp(16rem, 34vw, 30rem) no-repeat;
+  opacity: 0.045;
+  pointer-events: none;
+}

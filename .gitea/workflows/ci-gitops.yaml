@@ -1,0 +1,86 @@
+name: Build, Push to Harbor & Update GitOps
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout app repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Set short SHA and detect changes
+        id: meta
+        run: |
+          echo "sha=sha-${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
+          if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            CHANGED=$(git diff --name-only HEAD~1 HEAD)
+          else
+            CHANGED="Dockerfile"
+          fi
+          BUILD_BACKEND=false
+          BUILD_FRONTEND=false
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              backend/*) BUILD_BACKEND=true ;;
+              frontend/*) BUILD_FRONTEND=true ;;
+              Dockerfile|.gitea/workflows/ci-gitops.yaml)
+                BUILD_BACKEND=true
+                BUILD_FRONTEND=true
+                ;;
+            esac
+          done <<< "$CHANGED"
+          echo "build_backend=${BUILD_BACKEND}" >> $GITHUB_OUTPUT
+          echo "build_frontend=${BUILD_FRONTEND}" >> $GITHUB_OUTPUT
+          echo "Detected changes: backend=${BUILD_BACKEND}, frontend=${BUILD_FRONTEND}"
+
+      - name: Login to Harbor
+        if: steps.meta.outputs.build_backend == 'true' || steps.meta.outputs.build_frontend == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: image.rajaemas.cloud
+          username: ${{ secrets.HARBOR_USER }}
+          password: ${{ secrets.HARBOR_PASSWORD }}
+
+      - name: Build and push changed services
+        if: steps.meta.outputs.build_backend == 'true' || steps.meta.outputs.build_frontend == 'true'
+        run: |
+          TAG="${{ steps.meta.outputs.sha }}"
+          if [ "${{ steps.meta.outputs.build_backend }}" = "true" ]; then
+            DOCKER_BUILDKIT=0 docker build --pull --network=host --target backend \
+              -t "image.rajaemas.cloud/rajaemas/antrian-backend:${TAG}" .
+            docker push "image.rajaemas.cloud/rajaemas/antrian-backend:${TAG}"
+          fi
+          if [ "${{ steps.meta.outputs.build_frontend }}" = "true" ]; then
+            DOCKER_BUILDKIT=0 docker build --pull --network=host --target frontend \
+              --build-arg BACKEND_API_URL=http://antrian-backend:8000 \
+              --build-arg NEXT_PUBLIC_TRACKING_BASE_URL=https://livetracking.rajaemas.cloud \
+              -t "image.rajaemas.cloud/rajaemas/antrian-frontend:${TAG}" .
+            docker push "image.rajaemas.cloud/rajaemas/antrian-frontend:${TAG}"
+          fi
+
+      - name: Update GitOps manifests (dev, staging saja — production TIDAK ikut)
+        if: steps.meta.outputs.build_backend == 'true' || steps.meta.outputs.build_frontend == 'true'
+        run: |
+          TAG="${{ steps.meta.outputs.sha }}"
+          git clone "https://rajaemas:${{ secrets.GIT_PUSH_TOKEN }}@code.rajaemas.cloud/rajaemas/antrian-gitops.git" /tmp/gitops
+          cd /tmp/gitops
+          git config user.name "gitea-ci"
+          git config user.email "rajaemas@lmrei.id"
+          for env in dev staging; do
+            if [ "${{ steps.meta.outputs.build_backend }}" = "true" ]; then
+              sed -i "/antrian-backend/,/newTag:/s/newTag: .*/newTag: \"${TAG}\"/" "environments/${env}/kustomization.yaml"
+            fi
+            if [ "${{ steps.meta.outputs.build_frontend }}" = "true" ]; then
+              sed -i "/antrian-frontend/,/newTag:/s/newTag: .*/newTag: \"${TAG}\"/" "environments/${env}/kustomization.yaml"
+            fi
+          done
+          git add environments/
+          git commit -m "chore(gitops): bump antrian image to ${TAG}" || exit 0
+          git push origin main

@@ -1,0 +1,14 @@
+[locations.api]
+path = "/api/"
+upstream = "backend"
+plugins = ["compression", "security_headers", "backend_csp"]
+
+[locations.ws]
+path = "/ws/"
+upstream = "backend"
+plugins = ["security_headers", "backend_csp"]
+
+[locations.frontend]
+path = "/"
+upstream = "frontend"
+plugins = ["compression", "security_headers"]

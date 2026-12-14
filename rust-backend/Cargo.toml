@@ -1,0 +1,15 @@
+[package]
+name = "antrian-rust-pilot"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+axum = "0.8"
+argon2 = "0.5"
+jsonwebtoken = "9"
+serde = { version = "1", features = ["derive"] }
+sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "postgres", "uuid", "macros", "migrate"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["serde"] }

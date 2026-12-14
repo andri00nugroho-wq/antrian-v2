@@ -1,0 +1,189 @@
+name: sistem-antrian
+
+x-backend-environment: &backend-environment
+  ENVIRONMENT: production
+  DATABASE_URL: postgresql+asyncpg://antrian:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}@postgres:5432/antrian
+  REDIS_URL: redis://redis:6379/0
+  SECRET_KEY: ${SECRET_KEY:?SECRET_KEY minimal 32 karakter}
+  CORS_ORIGINS: ${PUBLIC_BASE_URL:-http://localhost}
+  ACCESS_TOKEN_MINUTES: ${ACCESS_TOKEN_MINUTES:-480}
+  ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+  BUSINESS_TIMEZONE: ${BUSINESS_TIMEZONE:-Asia/Jakarta}
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost}
+  TRACKING_BASE_URL: ${TRACKING_BASE_URL:-}
+  DIAL_API_ENABLED: ${DIAL_API_ENABLED:-false}
+  DIAL_API_URL: ${DIAL_API_URL:-https://api.dial.id/waba/v2/message}
+  DIAL_API_KEY: ${DIAL_API_KEY:-}
+  DIAL_API_PASSWORD: ${DIAL_API_PASSWORD:-}
+  DIAL_CLIENT_SID: ${DIAL_CLIENT_SID:-}
+  TIKET_WORKERS_ENABLED: ${TIKET_WORKERS_ENABLED:-false}
+  TIKET_WORKERS_API_URL: ${TIKET_WORKERS_API_URL:-http://host.docker.internal:8000}
+  TIKET_WORKERS_API_KEY: ${TIKET_WORKERS_API_KEY:-}
+  SHORTENER_ENABLED: ${SHORTENER_ENABLED:-false}
+  SHORTENER_API_URL: ${SHORTENER_API_URL:-https://worker.rajaemas.cloud/api/shorten}
+  SHORTENER_API_KEY: ${SHORTENER_API_KEY:-}
+  MONITOR_CS_ENABLED: ${MONITOR_CS_ENABLED:-false}
+  MONITOR_CS_POLL_ENABLED: ${MONITOR_CS_POLL_ENABLED:-false}
+  MONITOR_CS_API_BASE_URL: ${MONITOR_CS_API_BASE_URL:-https://monitor-cs.rajaemas.cloud/api/antrian/v1}
+  MONITOR_CS_API_KEY: ${MONITOR_CS_API_KEY:-${RAJAEMAS_ANTRIAN_KEY:-}}
+  DIAL_WEBHOOK_SECRET: ${DIAL_WEBHOOK_SECRET:-${DIAL_ID_WEBHOOK_SECRET:-}}
+  REI_BRANCH_API_URL: ${REI_BRANCH_API_URL:-https://rei-api.rajaemas.dev/api/branches.php}
+  REI_BRANCH_API_KEY: ${REI_BRANCH_API_KEY:-}
+  EMPLOYEE_API_URL: ${EMPLOYEE_API_URL:-https://api-rei-a.vercel.app/api/v1/employees}
+  EMPLOYEE_API_KEY: ${EMPLOYEE_API_KEY:-}
+  CRM_API_ENABLED: ${CRM_API_ENABLED:-true}
+  CRM_API_BASE_URL: ${CRM_API_BASE_URL:-${IONBIT_API_BASE_URL:-}}
+  CRM_API_KEY: ${CRM_API_KEY:-${IONBIT_API_KEY:-}}
+  CRM_CUSTOMER_SYNC_INTERVAL_SECONDS: ${CRM_CUSTOMER_SYNC_INTERVAL_SECONDS:-180}
+  MEDIA_DIR: ${MEDIA_DIR:-/data/media}
+  MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-104857600}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    mem_limit: 384m
+    cpus: "0.75"
+    command:
+      - postgres
+      - -c
+      - max_connections=40
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - effective_cache_size=192MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+    environment:
+      POSTGRES_DB: antrian
+      POSTGRES_USER: antrian
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U antrian -d antrian"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: &default-logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    mem_limit: 96m
+    cpus: "0.25"
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *default-logging
+
+  backend:
+    image: ${BACKEND_IMAGE:-ghcr.io/andri00nugroho-wq/antrian-backend:latest}
+    pull_policy: always
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: "1.0"
+    environment:
+      <<: *backend-environment
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - media_data:/data/media
+    ports:
+      - "127.0.0.1:8001:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 360s
+      retries: 6
+    logging: *default-logging
+
+  worker:
+    image: ${BACKEND_IMAGE:-ghcr.io/andri00nugroho-wq/antrian-backend:latest}
+    pull_policy: if_not_present
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: "0.5"
+    environment:
+      <<: *backend-environment
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os; os.kill(1, 0)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      backend:
+        condition: service_healthy
+    logging: *default-logging
+
+  frontend:
+    image: ${FRONTEND_IMAGE:-ghcr.io/andri00nugroho-wq/antrian-frontend:latest}
+    pull_policy: always
+    mem_limit: 512m
+    cpus: "1.5"
+    deploy:
+      replicas: 3
+    environment:
+      BACKEND_API_URL: http://backend:8000
+      NEXT_PUBLIC_API_URL: ""
+      NEXT_PUBLIC_WS_URL: ""
+      NEXT_PUBLIC_TRACKING_BASE_URL: ${NEXT_PUBLIC_TRACKING_BASE_URL:-}
+      TRACKING_HOSTS: ${TRACKING_HOSTS:-}
+      NEXT_TELEMETRY_DISABLED: "1"
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      WEB_CONCURRENCY: "2"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 240s
+      retries: 6
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    logging: *default-logging
+
+  proxy:
+    image: vicanso/pingap:0.16.1
+    restart: unless-stopped
+    mem_limit: 192m
+    cpus: "1.5"
+    command: ["-c", "/opt/pingap/conf", "--autoreload"]
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - ./pingap:/opt/pingap/conf:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    logging: *default-logging
+
+volumes:
+  postgres_data:
+  redis_data:
+  media_data:

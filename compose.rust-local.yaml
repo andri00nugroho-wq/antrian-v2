@@ -1,0 +1,35 @@
+name: antrian-rust-local
+
+services:
+  rust-local-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: antrian_rust_local
+      POSTGRES_USER: rust_local
+      POSTGRES_PASSWORD: rust-local-only
+    volumes:
+      - rust_local_postgres_data:/var/lib/postgresql/data
+      - ./rust-backend/init/001_schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rust_local -d antrian_rust_local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rust-backend:
+    build:
+      context: ./rust-backend
+    environment:
+      DATABASE_URL: postgres://rust_local:rust-local-only@rust-local-db:5432/antrian_rust_local
+      SECRET_KEY: ${SECRET_KEY:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      RUST_LOG: info
+    ports:
+      - "127.0.0.1:8002:8000"
+    depends_on:
+      rust-local-db:
+        condition: service_healthy
+
+volumes:
+  rust_local_postgres_data:
