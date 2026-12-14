@@ -167,7 +167,8 @@ flowchart LR
 ### Backend Python
 
 Source backend Python tidak berada di workspace saat ini; source tersebut diarsipkan
-secara lokal di luar repository. File `.env` dan virtual environment lokal tidak dihapus.
+secara lokal di luar repository. Virtual environment/cache Python lokal sudah dibersihkan;
+file `.env` tetap disimpan.
 Dockerfile dan Compose utama masih merujuk source Python, sehingga workspace ini tidak
 bisa dipakai untuk build atau deployment production sampai source dipulihkan atau migrasi
 backend Rust selesai.
