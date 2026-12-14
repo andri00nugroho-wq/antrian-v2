@@ -193,13 +193,17 @@ curl http://127.0.0.1:8002/api/health
 curl http://127.0.0.1:8002/api/public/branches
 ```
 
-Pilot Rust mengimplementasikan health check, login/me dasar, dan endpoint baca daftar
-cabang dengan metadata cabang opsional bernilai `null`. Database-nya terisolasi dan
-tidak mengimpor data aplikasi. Saat start, Rust menjalankan migrasi skema inti dan
-membuat cabang, layanan, serta counter contoh. Login perlu `ADMIN_EMAIL`,
-`ADMIN_PASSWORD`, dan `SECRET_KEY` pada `.env` root. Banyak API aplikasi (termasuk
-pembuatan tiket dan operasi loket) belum dimigrasikan; frontend belum bisa digunakan
-end-to-end dan backend ini belum siap production.
+Pilot Rust mengimplementasikan health check, login/me dasar, daftar cabang, pembuatan
+tiket Kiosk (termasuk nomor antrean harian, idempotensi, dan normalisasi nomor HP),
+serta pembacaan status/posisi/estimasi tiket dengan aturan kedaluwarsa. Database-nya
+terisolasi dan tidak mengimpor data aplikasi. Saat start, Rust menjalankan migrasi
+skema dan membuat cabang, layanan, serta counter contoh. Login perlu `ADMIN_EMAIL`,
+`ADMIN_PASSWORD`, dan `SECRET_KEY` pada `.env` root.
+
+Port ini masih parsial dan **belum parity dengan backend lama**: pembatalan dan survei
+tiket, aksi loket, display/realtime, admin/superadmin, laporan, worker, serta integrasi
+WhatsApp, Monitor-CS, CRM, media, dan webhook belum seluruhnya dipindahkan. Karena itu
+frontend belum bisa digunakan end-to-end dan backend ini belum siap production.
 
 ### Frontend (`frontend/`)
 ```bash
